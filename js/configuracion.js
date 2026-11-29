@@ -1037,7 +1037,7 @@ function iniciarEscuchaSismos() {
                     window.MIS_SENSORES.forEach((s, index) => {
                         const activoCheck = s.activo !== false && s.activo !== "false";
                         if (!activoCheck) {
-                            mapUltimo.setFeatureState({ source: 'sensores-alerta', id: index }, { color: '#ff0000' });
+                            mapUltimo.setFeatureState({ source: 'sensores-alerta', id: index }, { color: '#a1a1a1' });
                         } else {
                             mapUltimo.setFeatureState({ source: 'sensores-alerta', id: index }, { color: null });
                         }
@@ -1534,7 +1534,7 @@ function dibujarOndas(lat, lon, mapaParam, colorS, desfase = 0, esActualizacion 
                 ...s,
                 idOriginal: index, 
                 dist: calcularDistancia(lat, lon, parseFloat(s.lat), parseFloat(s.lon)),
-                colorPersistente: (s.activo === false) ? '#ff0000' : '#00ff00',
+                colorPersistente: (s.activo === false) ? '#a1a1a1' : '#00ff00',
                 yaSonado: false
             };
         }).sort((a, b) => a.dist - b.dist);
@@ -1619,7 +1619,7 @@ function dibujarOndas(lat, lon, mapaParam, colorS, desfase = 0, esActualizacion 
                         featuresSensoresMap.push({
                             'type': 'Feature',
                             'id': s.idOriginal,
-                            'properties': { 'color': '#ff0000', 'nombre': s.nombre },
+                            'properties': { 'color': '#a1a1a1', 'nombre': s.nombre },
                             'geometry': { 'type': 'Point', 'coordinates': [parseFloat(s.lon), parseFloat(s.lat)] }
                         });
                         return;
@@ -2850,8 +2850,8 @@ async function resetearSensores() {
                 if (estadoGuardado === 'false') {
                     s.activo = false;
                 }
-                const colorFinal = (s.activo === false) ? '#ff0000' : '#00ff00';
-                const colorEstadoMapbox = (s.activo === false) ? '#ff0000' : null;
+                const colorFinal = (s.activo === false) ? '#a1a1a1' : '#00ff00';
+                const colorEstadoMapbox = (s.activo === false) ? '#a1a1a1' : null;
                 mapUltimo.setFeatureState(
                     { source: 'sensores-alerta', id: index },
                     { color: colorEstadoMapbox, reportando: false }
