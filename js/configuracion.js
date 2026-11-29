@@ -1264,45 +1264,67 @@ function ejecutarNuevaAlerta(d, permitirAcciones = false) {
 
     function arrancarOActualizarETA(esEscalacion = false) {
         const etaEl = document.getElementById('alert-eta');
-        if (etaEl && userCoords) {
-            const dist = calcularDistancia(userCoords[1], userCoords[0], sismoLat, sismoLon);
-            
-            let segs = 0;
-            if (esEscalacion && window.segundosRestantesETA !== undefined && window.segundosRestantesETA > 0) {
-                segs = window.segundosRestantesETA;
-            } else {
-                segs = Math.round(dist / 3.4) - Math.round(tiempoDesfase);
-            }
-            
-            if (permitirAcciones && sonidoActivado) {
-                emitirAlertaVoz(segs, intensidadLocal);
-            }
-            
-            let contadorCicloTTS = 0;
-            window.intervaloETA = setInterval(() => {
-                segs--; 
-                contadorCicloTTS++;
-                window.segundosRestantesETA = segs; 
-                etaEl.textContent = segs >= 0 ? segs : "0";
-                
-                if (segs === 0) {
-                    if (permitirAcciones && sonidoActivado) {
-                        emitirAlertaVoz(0, intensidadLocal);
-                    }
-                } else if (contadorCicloTTS >= 6) {
-                    if (permitirAcciones && sonidoActivado && segs > 0) {
-                        emitirAlertaVoz(segs, intensidadLocal);
-                    }
-                    contadorCicloTTS = 0;
-                }
-                
-                if (segs < -10) { 
-                    clearInterval(window.intervaloETA); 
-                    window.intervaloETA = null; 
-                    window.segundosRestantesETA = null;
-                }
-            }, 1000);
+        if (!etaEl) return;
+
+        const coordsDestino = userCoords || [
+            parseFloat(localStorage.getItem('sasepa_lon')) || -99.1332,
+            parseFloat(localStorage.getItem('sasepa_lat')) || 19.4326
+        ];
+
+        if (!sCoordinateMatch()) {
+            etaEl.textContent = "--";
+            return;
         }
+
+        const VELOCIDAD_ONDA_S = 3.4; 
+        const ADELANTO_ONDA_MAPA = 30; 
+
+        const dist = calcularDistancia(coordsDestino[1], coordsDestino[0], sismoLat, sismoLon);
+        const tiempoViajeTotalSegs = dist / VELOCIDAD_ONDA_S;
+        const inicioOndaMapaMs = Date.now() - ((tiempoDesfase + ADELANTO_ONDA_MAPA) * 1000);
+        const calcularSegundosRestantes = () => {
+            const transcurridoSegs = (Date.now() - inicioOndaMapaMs) / 1000;
+            return Math.ceil(tiempoViajeTotalSegs - transcurridoSegs);
+        };
+
+        let segs = (esEscalacion && window.segundosRestantesETA !== undefined && window.segundosRestantesETA > 0)
+            ? window.segundosRestantesETA
+            : calcularSegundosRestantes();
+
+        etaEl.textContent = segs > 0 ? segs : "0";
+
+        if (permitirAcciones && sonidoActivado) {
+            emitirAlertaVoz(segs, intensidadLocal);
+        }
+
+        let yaAnuncioLlegada = segs <= 0;
+        let ultimoSegundoVoz = segs;
+
+        if (window.intervaloETA) clearInterval(window.intervaloETA);
+
+        window.intervaloETA = setInterval(() => {
+            segs = calcularSegundosRestantes();
+            window.segundosRestantesETA = segs;
+            etaEl.textContent = segs > 0 ? segs : "0";
+
+            if (segs <= 0 && !yaAnuncioLlegada) {
+                yaAnuncioLlegada = true;
+                if (permitirAcciones && sonidoActivado) {
+                    emitirAlertaVoz(0, intensidadLocal);
+                }
+            } else if (segs > 0 && (ultimoSegundoVoz - segs) >= 6) {
+                ultimoSegundoVoz = segs;
+                if (permitirAcciones && sonidoActivado) {
+                    emitirAlertaVoz(segs, intensidadLocal);
+                }
+            }
+
+            if (segs < -15) {
+                clearInterval(window.intervaloETA);
+                window.intervaloETA = null;
+                window.segundosRestantesETA = null;
+            }
+        }, 250);
     }
     
     let esEscalacionSevera = esMismoSismo && (tipoAnterior === "Moderate" && window.tipoOrigenActual === "Severe");
