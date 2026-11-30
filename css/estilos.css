@@ -42,12 +42,12 @@ body, html {
 
 #widget-clima {
     position: fixed;
-    bottom: 90px; 
-    right: 20px;
+    bottom: 13%; 
+    right: 1.5%;
     background: var(--glass-bg);
     backdrop-filter: blur(8px);
     border-right: 4px solid #00E4E8;
-    padding: 8px 12px;
+    padding: 0.6% 1%;
     border-radius: 6px;
     z-index: 9999;
     font-family: 'Courier New', monospace;
@@ -82,6 +82,130 @@ body, html {
         border-right: none;
         border-left: 4px solid #00E4E8;
         text-align: left;
+    }
+}
+
+#tsunami-minibanner {
+    position: absolute;
+    bottom: 13%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 48%;
+    max-width: 92%;
+    z-index: 4500;
+    transition: all 0.35s ease;
+    box-sizing: border-box;
+}
+
+.tsunami-minibanner-card {
+    background: rgba(3, 18, 38, 0.92);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1.5px solid #00d4ff;
+    border-left: 5px solid #00d4ff;
+    border-radius: 8px;
+    padding: 1.2% 2%;
+    color: #ffffff;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.75);
+    box-sizing: border-box;
+}
+
+.tsunami-mini-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2%;
+    margin-bottom: 1%;
+}
+
+.tsunami-mini-badge {
+    background: #f59e0b;
+    color: #000000;
+    font-size: 10px;
+    font-weight: 900;
+    padding: 0.4% 1.5%;
+    border-radius: 4px;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.tsunami-mini-info {
+    font-size: 11px;
+    font-weight: 600;
+    color: #cbd5e1;
+    font-family: 'Courier New', monospace;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tsunami-mini-close {
+    background: rgba(255, 255, 255, 0.12);
+    border: none;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: bold;
+    width: 20px;
+    height: 20px;
+    border-radius: 4px;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.tsunami-mini-close:hover {
+    background: #ff0000;
+}
+
+.tsunami-mini-estados-linea {
+    font-size: 11.5px;
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.08);
+    padding: 0.7% 1.5%;
+    border-radius: 5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    letter-spacing: 0.4px;
+}
+
+.tsunami-mini-estados-linea strong {
+    color: #38bdf8;
+    font-weight: 900;
+    margin-right: 1%;
+}
+
+.tsunami-mini-rojo {
+    border-color: #ff0000 !important;
+    background: rgba(45, 4, 4, 0.94) !important;
+    animation: pulso-mini-tsunami 1.2s infinite alternate;
+}
+
+.tsunami-mini-naranja {
+    border-color: #ff6b00 !important;
+    background: rgba(42, 16, 2, 0.94) !important;
+}
+
+.tsunami-mini-verde {
+    border-color: #22c55e !important;
+    background: rgba(5, 38, 18, 0.94) !important;
+}
+
+.tsunami-mini-amarillo {
+    border-color: #facc15 !important;
+    background: rgba(42, 34, 4, 0.94) !important;
+}
+
+@keyframes pulso-mini-tsunami {
+    from { box-shadow: 0 0 10px rgba(255, 0, 0, 0.5); }
+    to { box-shadow: 0 0 24px rgba(255, 0, 0, 0.95); }
+}
+
+@media (max-width: 1366px) {
+    #tsunami-minibanner {
+        bottom: 8.5%;
+        left: 50%;
+        width: 52%;
     }
 }
 
@@ -564,9 +688,9 @@ body, html {
 
 .leyenda {
     position: absolute;
-    bottom: 80px;
-    left: 20px;
-    padding: 12px 16px;
+    bottom: 9%;
+    left: 1.5%;
+    padding: 1% 1.2%;
     border-radius: 10px;
     background: transparent;
     border: none;
@@ -574,10 +698,10 @@ body, html {
     color: #b5b8b4;
     font-family: 'Segoe UI', Tahoma, sans-serif;
     z-index: 1000;
-    width: 320px; 
+    width: 23%; 
     display: grid;
-    grid-template-columns: 1fr 1fr; 
-    gap: 6px 12px;
+    grid-template-columns: 50% 50%; 
+    gap: 6px 10px;
     transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
     opacity: 1;
     visibility: visible;
@@ -915,12 +1039,12 @@ body, html {
 
 #reloj {
     position: fixed;
-    bottom: 15px;
-    right: 20px;
+    bottom: 2%;
+    right: 1.5%;
     background: var(--glass-bg);
     backdrop-filter: blur(8px);
     border-right: 4px solid #3a69ec;
-    padding: 10px 15px;
+    padding: 0.8% 1.2%;
     border-radius: 6px;
     z-index: 9999;
     font-family: 'Courier New', monospace;
@@ -955,19 +1079,20 @@ body, html {
 
 .contenedor-controles-manuales {
     position: absolute;
-    bottom: 15px;
-    left: 67%;
+    bottom: 2%;
+    left: 50%;
     transform: translateX(-50%) translateY(0);
     display: flex;
     flex-direction: row;
-    gap: 8px; 
+    gap: 6px; 
     z-index: 1000;
-    padding: 6px 12px; 
+    padding: 0.5% 1%; 
     border-radius: 8px; 
     background: rgba(0, 0, 0, 0.6);
     backdrop-filter: blur(5px);
     transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
     box-sizing: border-box;
+    max-width: 58%;
 }
 
 .ui-hidden-bottom {
@@ -1101,13 +1226,13 @@ body, html {
 
 #btn-toggle-logs {
     position: absolute;
-    bottom: 20px;
-    left: 20px;
+    bottom: 2%;
+    left: 1.5%;
     z-index: 10;
     background: #1e1e24;
     color: #ffffff;
     border: 1px solid #4f7df0;
-    padding: 10px 15px;
+    padding: 0.7% 1.2%;
     border-radius: 8px;
     cursor: pointer;
     font-family: 'Arial', sans-serif;
@@ -1115,6 +1240,7 @@ body, html {
     box-shadow: 0 4px 10px rgba(0,0,0,0.3);
     transition: all 0.3s ease;
 }
+
 #btn-toggle-logs:hover {
     background: #4f7df0;
     box-shadow: 0 4px 15px rgba(79, 125, 240, 0.4);
@@ -1249,8 +1375,8 @@ body, html {
 @media (max-width: 1366px) {
     #alert-fecha {
         position: absolute;
-        top: 50px;      
-        right: 15px;      
+        top: 22%;      
+        right: 6%;      
         font-size: 11px;
         font-weight: 500;
         color: rgba(255, 255, 255, 0.7);
@@ -1258,61 +1384,93 @@ body, html {
         white-space: nowrap;
     }
     #alert-container { 
-        top: 1px; 
-        right: 1px; 
-        width: 230px; 
+        top: 1.5%; 
+        right: 1%; 
+        width: 22%; 
     }
-    #alert-title { font-size: 27px !important; margin-bottom: 6px !important; }
-    .banner-sismo { padding: 12px 15px; }
+    #alert-title { font-size: 22px !important; margin-bottom: 2% !important; }
+    .banner-sismo { padding: 4% 5%; }
+
     .leyenda {
-        width: 240px;
-        font-size: 10px;
-        bottom: 15px;
-        left: 270px;
+        width: 24%;
+        font-size: 9.5px;
+        bottom: 9%;
+        left: 1%;
+        padding: 0.8% 1%;
     }
     
     #cuadro-ciudades {
-        width: 180px;
-        bottom: 110px;
-        right: 15px;
+        width: 16%;
+        bottom: 24%;
+        right: 1%;
         left: auto !important;
     }
 
     #cuadro-ciudades.leyenda-oculta {
         right: auto !important;
-        left: 15px !important;
-        bottom: 65px !important;
-        width: 220px !important;
+        left: 1% !important;
+        bottom: 9% !important;
+        width: 18% !important;
     }
 
-    #reloj {
-        bottom: 15px;
-        right: 15px;
-        padding: 8px 12px;
+    #widget-clima {
+        bottom: 12.5%;
+        right: 1%;
+        left: auto;
+        top: auto;
+        padding: 0.6% 1%;
+        border-right: 4px solid #00E4E8;
+        border-left: none;
+        text-align: right;
     }
-    #hora-cdmx { font-size: 21px; }
-    #panel-historial { width: 320px; height: calc(100% - 150px); top: 70px; }
-    .logos-sasepa-fondo img { height: 90px; }
-    .contenedor-controles-manuales { bottom: 5px; padding: 4px 8px; left: 60%; }
+    #temp-clima { font-size: 15px; }
+    #desc-clima { font-size: 9px; }
+
+    #reloj {
+        bottom: 1.5%;
+        right: 1%;
+        padding: 0.7% 1%;
+    }
+    #hora-cdmx { font-size: 19px; }
+    #fecha-cdmx { font-size: 10.5px; }
+    .tag-sasepa { font-size: 8px; }
+
+    #panel-historial { width: 25%; height: 80%; top: 9%; }
+    .logos-sasepa-fondo img { height: 11%; }
+
+    .contenedor-controles-manuales {
+        bottom: 1.5%;
+        left: 48%;
+        transform: translateX(-50%);
+        padding: 0.4% 0.8%;
+        width: auto;
+        max-width: 54%;
+        gap: 5px;
+    }
+    .contenedor-controles-manuales button,
+    .contenedor-controles-manuales .btn-icono {
+        padding: 5px 8px;
+        font-size: 10px;
+    }
 }
 
 @media (max-width: 1024px) {
-    .top-bar { padding: 8px 15px; font-size: 10px; }
-    .mapboxgl-ctrl-top-left { top: 140px; }
+    .top-bar { padding: 1% 1.5%; font-size: 10px; }
+    .mapboxgl-ctrl-top-left { top: 18%; }
     
     #alert-container { 
-        top: 1px; 
-        right: 1px; 
-        width: 210px; 
+        top: 1.5%; 
+        right: 1.5%; 
+        width: 24%; 
     }
-    #alert-title { font-size: 20px !important; margin-bottom: 6px !important; }
-    .banner-sismo { padding: 12px 15px; }
+    #alert-title { font-size: 19px !important; margin-bottom: 2% !important; }
+    .banner-sismo { padding: 4% 5%; }
 
     #alert-fecha {
         position: absolute;
-        top: 50px;      
-        right: 15px;      
-        font-size: 11px;
+        top: 22%;      
+        right: 6%;      
+        font-size: 10px;
         font-weight: 500;
         color: rgba(255, 255, 255, 0.7);
         font-family: 'Segoe UI', sans-serif; 
@@ -1321,7 +1479,7 @@ body, html {
 
     #sensor-ticker {
         position: absolute;
-        top: 60px;
+        top: 8%;
         left: 50%;
         transform: translateX(-50%);
         z-index: 1000;
@@ -1332,53 +1490,260 @@ body, html {
     }
 
     .leyenda {
-        grid-template-columns: 1fr; 
-        width: 180px;
-        bottom: 20px;
-        left: 285px;
+        grid-template-columns: 50% 50%; 
+        width: 28%;
+        bottom: 9%;
+        left: 1.5%;
     }
-    .separador-leyenda, .estado-sistema-leyenda { display: none !important; } 
+    .separador-leyenda, .estado-sistema-leyenda { 
+        display: flex;
+        width: 100%;
+    } 
+
+    #widget-clima {
+        bottom: 12.5%;
+        right: 1.5%;
+        top: auto;
+        left: auto;
+        border-right: 4px solid #00E4E8;
+        border-left: none;
+        text-align: right;
+        padding: 0.6% 1%;
+    }
     
     #reloj {
-        bottom: auto;
-        top: 55px;
-        right: auto;
-        left: 15px;
-        border-right: none;
-        border-left: 4px solid #00E4E8;
+        bottom: 1.5%;
+        top: auto;
+        right: 1.5%;
+        left: auto;
+        border-right: 4px solid #3a69ec;
+        border-left: none;
         background: rgba(0, 0, 0, 0.9);
+        padding: 0.7% 1%;
+        text-align: right;
     }
     
     #cuadro-ciudades {
-        bottom: 50px;
-        right: 15px;
-        width: 200px;
+        bottom: 24%;
+        right: 1.5%;
+        width: 20%;
     }
-    #btn-toggle-ui { bottom: 20px; right: 15px; width: 40px; height: 40px; }
-    .logos-sasepa-fondo { bottom: 75px; }
-    .logos-sasepa-fondo img { height: 60px; opacity: 0.07; }
-    .contenedor-controles-manuales { bottom: 5px; padding: 4px 8px; left: 50%; }
+    #btn-toggle-ui { bottom: 25%; right: 1.5%; width: 4%; height: 5%; }
+    .logos-sasepa-fondo { bottom: 10%; }
+    .logos-sasepa-fondo img { height: 8%; opacity: 0.07; }
+
+    .contenedor-controles-manuales {
+        bottom: 1.5%;
+        left: 48%;
+        transform: translateX(-50%);
+        padding: 0.4% 0.8%;
+        max-width: 56%;
+        gap: 4px;
+    }
 }
 
 @media (max-width: 768px) {
     #alert-container { 
-        top: 0; 
-        right: 0;
-        left: 0;  
+        top: 0%; 
+        right: 0%;
+        left: 0%;  
         width: 100%; 
-        max-width: 100vw; 
+        max-width: 100%; 
     }
     .banner-sismo { 
         border-radius: 0 0 15px 15px; 
         border-top: none; 
+        padding: 3% 4%;
     }
-    .btn-cerrar { top: 15px; right: 15px; }
-    #alert-fecha { display: none; }
-    .leyenda { display: none !important; } 
-    #cuadro-ciudades { bottom: 15px; left: 15px; right: auto; width: calc(100% - 30px); max-width: 260px; }
-    #reloj { display: none !important; }
-    .logos-sasepa-fondo { display: none !important; }
-    .contenedor-controles-manuales { bottom: 10px; left: 30%; }
+    .btn-cerrar { top: 12%; right: 3%; }
+    #alert-fecha { 
+        display: block;
+        position: static;
+        font-size: 10px;
+        margin-top: 1%;
+    }
+    .leyenda { 
+        display: grid;
+        width: 44%;
+        bottom: 9%;
+        left: 2%;
+        font-size: 9px;
+    } 
+    #cuadro-ciudades { 
+        bottom: 24%; 
+        right: 2%; 
+        left: auto; 
+        width: 36%; 
+        max-width: 40%; 
+    }
+    #widget-clima {
+        bottom: 12.5%;
+        right: 2%;
+        top: auto;
+        left: auto;
+        padding: 0.8% 1.5%;
+    }
+    #reloj { 
+        display: block;
+        bottom: 1.5%;
+        right: 2%;
+        top: auto;
+        left: auto;
+        padding: 0.8% 1.5%;
+    }
+    .logos-sasepa-fondo { 
+        display: flex;
+        bottom: 12%;
+        width: 100%;
+        justify-content: center;
+    }
+    .logos-sasepa-fondo img {
+        height: 6%;
+    }
+    .contenedor-controles-manuales { 
+        bottom: 1.5%; 
+        left: 50%; 
+        transform: translateX(-50%);
+        width: 94%;
+        max-width: 96%;
+        padding: 1% 1.5%;
+    }
+}
+
+@media (max-width: 1024px) {
+    .top-bar { padding: 1% 1.5%; font-size: 10px; }
+    .mapboxgl-ctrl-top-left { top: 18%; }
+    
+    #alert-container { 
+        top: 1.5%; 
+        right: 1.5%; 
+        width: 22%; 
+    }
+    #alert-title { font-size: 20px !important; margin-bottom: 2% !important; }
+    .banner-sismo { padding: 4% 5%; }
+
+    #alert-fecha {
+        position: absolute;
+        top: 22%;      
+        right: 6%;      
+        font-size: 11px;
+        font-weight: 500;
+        color: rgba(255, 255, 255, 0.7);
+        font-family: 'Segoe UI', sans-serif; 
+        white-space: nowrap;
+    }
+
+    #sensor-ticker {
+        position: absolute;
+        top: 8%;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 1000;
+        color: white;
+        text-align: center;
+        width: 80%;
+        pointer-events: none;
+    }
+
+    .leyenda {
+        grid-template-columns: 100%; 
+        width: 19%;
+        bottom: 8.5%;
+        left: 1.5%;
+    }
+    .separador-leyenda, .estado-sistema-leyenda { 
+        display: block;
+        width: 100%;
+    } 
+    
+    #reloj {
+        bottom: auto;
+        top: 7%;
+        right: auto;
+        left: 1.5%;
+        border-right: none;
+        border-left: 4px solid #00E4E8;
+        background: rgba(0, 0, 0, 0.9);
+        padding: 0.8% 1.2%;
+    }
+    
+    #cuadro-ciudades {
+        bottom: 8.5%;
+        right: 1.5%;
+        width: 20%;
+    }
+    #btn-toggle-ui { bottom: 2.5%; right: 1.5%; width: 4%; height: 5%; }
+    .logos-sasepa-fondo { bottom: 10%; }
+    .logos-sasepa-fondo img { height: 8%; opacity: 0.07; }
+
+    .contenedor-controles-manuales {
+        bottom: 1.5%;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 0.5% 1%;
+        max-width: 75%;
+    }
+}
+
+@media (max-width: 768px) {
+    #alert-container { 
+        top: 0%; 
+        right: 0%;
+        left: 0%;  
+        width: 100%; 
+        max-width: 100%; 
+    }
+    .banner-sismo { 
+        border-radius: 0 0 15px 15px; 
+        border-top: none; 
+        padding: 3% 4%;
+    }
+    .btn-cerrar { top: 12%; right: 3%; }
+    #alert-fecha { 
+        display: block;
+        position: static;
+        font-size: 10px;
+        margin-top: 1%;
+    }
+    .leyenda { 
+        display: grid;
+        width: 34%;
+        bottom: 8%;
+        left: 2%;
+        font-size: 9px;
+    } 
+    #cuadro-ciudades { 
+        bottom: 8%; 
+        right: 2%; 
+        left: auto; 
+        width: 34%; 
+        max-width: 38%; 
+    }
+    #reloj { 
+        display: block;
+        top: 14%;
+        left: 2%;
+        bottom: auto;
+        right: auto;
+        padding: 1% 2%;
+    }
+    .logos-sasepa-fondo { 
+        display: flex;
+        bottom: 12%;
+        width: 100%;
+        justify-content: center;
+    }
+    .logos-sasepa-fondo img {
+        height: 6%;
+    }
+    .contenedor-controles-manuales { 
+        bottom: 1.5%; 
+        left: 50%; 
+        transform: translateX(-50%);
+        width: 94%;
+        max-width: 96%;
+        padding: 1% 1.5%;
+    }
 }
 
 @keyframes pulse-green {

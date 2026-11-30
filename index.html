@@ -16,12 +16,26 @@
     <script src="js/mapbox-config.js"></script>
     <script src="js/sensores.js"></script>
     <script src="js/configuracion.js"> </script>
+    <script src="js/estados.js"></script>
 </head>
 <body>
     <div id="app-content" style="display: none;">
     <div class="top-bar">
         <div id="latencia-valor" style="color: #00d4ff; font-weight: bold; margin-left: auto;">-- ms</div>
     </div>
+
+    <div id="tsunami-minibanner" style="display: none;">
+    <div id="tsunami-minibanner-bg" class="tsunami-minibanner-card">
+        <div class="tsunami-mini-top">
+            <span id="tsunami-mini-badge" class="tsunami-mini-badge">ALERTA DE TSUNAMI</span>
+            <span id="tsunami-mini-info" class="tsunami-mini-info">Oleaje: -- m • Arribo (ETA): --:--</span>
+            <button class="tsunami-mini-close" onclick="cerrarAlertaTsunami()" title="Cerrar">✕</button>
+        </div>
+        <div class="tsunami-mini-estados-linea">
+            <strong>ESTADOS EN ALERTA:</strong> <span id="tsunami-mini-estados">POR DETERMINAR</span>
+        </div>
+    </div>
+</div>
 
         <div class="logos-sasepa-fondo">
             <img src="img/SASEPA.png" alt="Logo SASEPA">
@@ -121,7 +135,7 @@
 
         <div class="contenedor-controles-manuales">
 
-            <button class="btn-icono" onclick="lanzarPruebaSasepa()" title="Probar Sonido">
+            <button class="btn-icono" onclick="lanzarPruebaSasepa()" title="Lanzar Prueba">
                 <i class="fas fa-bullhorn"></i> 
             </button>
 
@@ -284,6 +298,7 @@
 <audio id="sonidoreportesensor" src="audio/sonido_reporte.mp3"></audio>
 <audio id="sonidoreportessn" src="audio/soundssn.mp3"></audio>
 <audio id="sonidoreportesasmex" src="audio/easasreport.mp3"></audio>
+<audio id="sonidoTsunami" src="audio/tsunami.mp3"></audio>
 ©️ SASEPAMx Derechos Reservados Prohibida su copia total o parcial sin autorización expresa
 </body>
 </html>

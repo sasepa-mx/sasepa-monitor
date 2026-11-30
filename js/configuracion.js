@@ -4,6 +4,11 @@ let intervaloSimulacroNacional = null;
 let ultimoTimestampProcesadoFirebase = 0;
 var listaHistorial = [];
 let intervaloClimaGlobal = null;
+let costasExactasMexicoCache = null;
+let ultimoIdTsunamiSonado = null;
+let bucleTsunamiActivo = false;
+let timerFinAudioTsunami = null;
+let timerAutoCierreTsunami = null;
 var CONFIG_AUDIOS = {
     alertas: true,   
     intensidades: true, 
@@ -190,7 +195,7 @@ function toggleMenuAudio() {
             <button onclick="document.getElementById('audio-config-modal').style.display='none'" style="background:none; border:none; color:#94a3b8; font-size: 1.2rem; cursor:pointer;">&times;</button>
         </div>
         <p style="font-size: 0.85rem; color: #94a3b8; margin-bottom: 15px;">
-            Selecciona un audio del sistema y carga un nuevo archivo (MP3/WAV) para reemplazarlo.
+            Selecciona un audio del sistema y carga un nuevo archivo (MP3/WAV) para reemplazarlo. IMPORTANTE: Esta función te da accesibilidad a poner el audio que tu gustes, no nos hacemos responsables de los sonidos que tu pongas. Selecciona el botón "Reiniciar originales" si deseas tener de nuevo nuestros sonidos locales.
         </p>
         <div style="max-height: 250px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;">
     `;
@@ -215,7 +220,7 @@ function toggleMenuAudio() {
         </div>
         <div style="margin-top: 15px; display: flex; justify-content: space-between; align-items: center;">
             <button onclick="restablecerAudiosOriginales()" style="background: #ef4444; color: white; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 0.85rem;">
-                <i class="fas fa-undo" style="margin-right: 5px;"></i> Reiniciar Originales
+                <i class="fas fa-undo" style="margin-right: 5px;"></i> Reiniciar Audios Originales
             </button>
             <button onclick="document.getElementById('audio-config-modal').style.display='none'" style="background: #0284c7; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 0.85rem;">Cerrar</button>
         </div>
@@ -492,7 +497,6 @@ function iniciarEscuchaSismos() {
     const hostSeguro = '0d0724ae358247cfb3fc53fcabe61af3.s1.eu.hivemq.cloud'; 
     let timerTickerGlobal = null; 
     let intervaloSimulacroNacional = null;
-
     const opciones = {
         protocol: 'wss',
         host: hostSeguro,
@@ -505,9 +509,7 @@ function iniciarEscuchaSismos() {
         password: 'rss.sasepa.mx',
         rejectUnauthorized: false                                     
     };
-    
     const clienteMQTT = mqtt.connect(opciones);
-    
     clienteMQTT.on('connect', () => {
         clienteMQTT.subscribe('sasepa/monitor/alertas/adminv7/0398cvhhs77ehh6365g', { qos: 0 }, (err) => {
             if (!err) {
@@ -517,16 +519,14 @@ function iniciarEscuchaSismos() {
         clienteMQTT.subscribe('sasepa/comandos/frontend', { qos: 0 });
         clienteMQTT.subscribe('sasepa/estado/sistema/+', { qos: 1 });
         clienteMQTT.subscribe('sasepa/estado/sensores/+', { qos: 1 });
+        clienteMQTT.subscribe('sasepa/tsunami/alerta', { qos: 1 });
     });
-
     clienteMQTT.on('message', (topic, message, packet) => {
         try {
             const rawMsg = message.toString();
             if (!rawMsg) return;
-
             const d = JSON.parse(rawMsg);
             const esMensajeRetenido = packet && packet.retain === true;
-            
             if (
                 topic === 'sasepa/comandos/frontend' ||
                 topic.startsWith('sasepa/estado/sistema/') ||
@@ -539,6 +539,7 @@ function iniciarEscuchaSismos() {
                     resetTotalMapa();
                     ocultarConteoSimulacroNacional();
                     mostrarStatusServidorv8();
+                    if (typeof cerrarAlertaTsunami === 'function') cerrarAlertaTsunami();
                     
                     if (window.MIS_SENSORES && mapUltimo) {
                         const featuresActualizadas = window.MIS_SENSORES.map((s, index) => {
@@ -974,6 +975,16 @@ function iniciarEscuchaSismos() {
                 return; 
             }
 
+            if (topic === 'sasepa/tsunami/alerta') {
+                if (d.activa === false) {
+                    cerrarAlertaTsunami();
+                } else {
+                    registrarLogSensor("PTWC/TSUNAMI", `${d.nivel || 'Alerta'} | Estados: ${(d.estados || []).join(', ')}`, "alerta");
+                    ejecutarAlertaTsunami(d);
+                }
+                return;
+            }
+            
             if (topic === 'sasepa/monitor/alertas/adminv7/0398cvhhs77ehh6365g') {
                 if (!d || !d.fecha) return;
                 
@@ -1163,13 +1174,19 @@ function ejecutarNuevaAlerta(d, permitirAcciones = false) {
                 colorPercepcion = "#ff0000";
                 esAlertaCritica = true;
             } else if (distanciaKM <= 987) {
-                intensidadLocal = "Evento Menor";
+                intensidadLocal = "Ligero/Moderado";
                 colorPercepcion = "#a9f135";
+            } else {
+                intensidadLocal = "Imperceptible";
+                colorPercepcion = "#40f184";
             }
         } else {
-            if (distanciaKM < 70) {
-                intensidadLocal = "Evento Menor";
+            if (distanciaKM < 110) {
+                intensidadLocal = "Ligero/Moderado";
                 colorPercepcion = "#a9f135";
+            } else {
+                intensidadLocal = "Imperceptible";
+                colorPercepcion = "#40f184";
             }
         }
     }
@@ -1222,7 +1239,7 @@ function ejecutarNuevaAlerta(d, permitirAcciones = false) {
         let colorTextoOrigen = esSeveroVisual ? "#ff0000" : "#a9f135";
         
         if (bannerBg) {
-            if (esSeveroVisual) {
+            if (esUbicacionFuerte) {
                 bannerBg.style.background = "linear-gradient(180deg, #dd1313 0%, #ff0000 100%)";
                 bannerBg.classList.add('fuerte-glow');
             } else {
@@ -1747,7 +1764,6 @@ function verificarEstadosSistemaAlCargar() {
 function lanzarPruebaSasepa() {
     const menuViejo = document.getElementById('sasepa-sim-menu');
     if (menuViejo) menuViejo.remove();
-
     const menuHTML = document.createElement('div');
     menuHTML.id = 'sasepa-sim-menu';
     menuHTML.style.position = 'absolute';
@@ -1765,120 +1781,154 @@ function lanzarPruebaSasepa() {
     menuHTML.style.boxShadow = '0 10px 30px rgba(0, 0, 0, 0.7)';
     menuHTML.style.textAlign = 'center';
     menuHTML.style.minWidth = '320px';
-
     menuHTML.innerHTML = `
         <h4 style="margin: 0 0 8px 0; font-size: 16px; color: #00bcff; text-transform: uppercase; letter-spacing: 1px;">Simulación SASEPA</h4>
-        <p id="sim-instruccion" style="margin: 0; font-size: 13px; color: #cccccc;">📡 Selecciona un <b>sensor</b> activo en el mapa para usarlo como origen.</p>
-        <button id="btn-cancelar-sim" style="margin-top: 12px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: #aaa; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 11px;">Cancelar</button>
+        <p style="margin: 0 0 14px 0; font-size: 13px; color: #cccccc;">Selecciona el tipo de evento que deseas simular:</p>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <button id="btn-modo-sismo" style="background: #0284c7; border: none; color: #fff; padding: 10px; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 12px;">🌋 Sismo</button>
+            <button id="btn-modo-tsunami" style="background: #0d9488; border: none; color: #fff; padding: 10px; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 12px;">🌊 Tsunami</button>
+        </div>
+        <button id="btn-cancelar-sim" style="margin-top: 14px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: #aaa; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 11px;">Cancelar</button>
     `;
-
     document.body.appendChild(menuHTML);
-    mapUltimo.getCanvas().style.cursor = 'crosshair';
-
     document.getElementById('btn-cancelar-sim').onclick = () => {
         mapUltimo.getCanvas().style.cursor = '';
         menuHTML.remove();
     };
-    
-    mapUltimo.once('click', (e) => {
-        const { lng, lat } = e.lngLat;
-
-        if (!window.MIS_SENSORES || window.MIS_SENSORES.length === 0) {
-            console.error("No se encontró el array de sensores.");
-            mapUltimo.getCanvas().style.cursor = '';
-            menuHTML.remove();
-            return;
-        }
-
-        let sensorMasCercano = null;
-        let distanciaMinima = Infinity;
-
-        window.MIS_SENSORES.forEach(sensor => {
-            const R = 6371; 
-            const dLat = (sensor.lat - lat) * Math.PI / 180;
-            const dLon = (sensor.lon - lng) * Math.PI / 180;
-            const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
-                      Math.cos(lat * Math.PI / 180) * Math.cos(sensor.lat * Math.PI / 180) * Math.sin(dLon/2) * Math.sin(dLon/2);
-            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-            const distancia = R * c; 
-
-            if (distancia < distanciaMinima) {
-                distanciaMinima = distancia;
-                sensorMasCercano = sensor;
-            }
-        });
-
-        const kmTolerancia = 15;
-        if (distanciaMinima > kmTolerancia) {
-            mapUltimo.getCanvas().style.cursor = '';
-            const instruccion = document.getElementById('sim-instruccion');
-            if (instruccion) {
-                instruccion.innerHTML = `⚠️ <span style="color: #ff3333;">ERROR: Debes seleccionar un sensor.</span><br>Por favor, selecciona un sensor o cancela la simulación.`;
-            }
-            setTimeout(() => { lanzarPruebaSasepa(); }, 1500);
-            return;
-        }
-
-        mapUltimo.getCanvas().style.cursor = '';
-
-        const obtenerZonaDinamica = (nombreEstacion) => {
-            if (!nombreEstacion) return "Zona de Cobertura Interna";
-            const nombreUpper = nombreEstacion.toUpperCase();
-            if (nombreUpper.includes("JL") || nombreUpper.includes("JALISCO")) return "Costa de Jalisco";
-            if (nombreUpper.includes("CL") || nombreUpper.includes("COLIMA")) return "Costa de Colima";
-            if (nombreUpper.includes("MC") || nombreUpper.includes("MICHOACÁN") || nombreUpper.includes("MICHOACAN")) return "Costa/Zona de Michoacán";
-            if (nombreUpper.includes("GR") || nombreUpper.includes("GUERRERO")) return "Costa/Zona de Guerrero";
-            if (nombreUpper.includes("PB") || nombreUpper.includes("PUEBLA")) return "Puebla";
-            if (nombreUpper.includes("OX") || nombreUpper.includes("OAXACA")) return "Costa/Zona de Oaxaca";
-            return "Zona de Cobertura Interna"; 
-        };
-
-        const zonaIdentificada = obtenerZonaDinamica(sensorMasCercano.nombre);
-
+    document.getElementById('btn-modo-tsunami').onclick = () => {
         menuHTML.innerHTML = `
-            <h4 style="margin: 0 0 6px 0; font-size: 14px; color: #00bcff; text-transform: uppercase; letter-spacing: 1px;">Estación Detectada</h4>
-            <div style="background: rgba(255,255,255,0.03); border-radius: 8px; padding: 10px; margin-bottom: 14px; border: 1px solid rgba(255,255,255,0.05); font-size: 12px; text-align: left;">
-                <div style="margin-bottom: 4px;"><span style="color: #888;">Sensor:</span> <b style="color: #fff;">${sensorMasCercano.nombre}</b></div>
-                <div style="margin-bottom: 4px;"><span style="color: #888;">Región:</span> <span style="color: #fff;">${zonaIdentificada}</span></div>
-                <div><span style="color: #888;">Coord:</span> <span style="color: #00ffaa;">${sensorMasCercano.lat.toFixed(4)}, ${sensorMasCercano.lon.toFixed(4)}</span></div>
+            <h4 style="margin: 0 0 6px 0; font-size: 15px; color: #38bdf8; text-transform: uppercase; letter-spacing: 1px;">Simulación de Tsunami</h4>
+            <p style="margin: 0 0 12px 0; font-size: 12px; color: #cbd5e1;">Elige el nivel de alertamiento costero:</p>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;">
+                <button id="btn-tsu-verde" style="background: #22c55e; border: none; color: #000; padding: 9px; border-radius: 6px; font-weight: 800; cursor: pointer; font-size: 11px;">Informativo</button>
+                <button id="btn-tsu-amarillo" style="background: #facc15; border: none; color: #000; padding: 9px; border-radius: 6px; font-weight: 800; cursor: pointer; font-size: 11px;">Advertencia</button>
+                <button id="btn-tsu-naranja" style="background: #ff6b00; border: none; color: #fff; padding: 9px; border-radius: 6px; font-weight: 800; cursor: pointer; font-size: 11px;">Alerta</button>
+                <button id="btn-tsu-rojo" style="background: #ff0000; border: none; color: #fff; padding: 9px; border-radius: 6px; font-weight: 800; cursor: pointer; font-size: 11px;">Alarma</button>
             </div>
-            
-            <p style="margin: 0 0 8px 0; font-size: 11px; color: #aaa; text-align: left; font-weight: bold;">Selecciona Intensidad de Origen:</p>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; justify-content: center;">
-                <button id="btn-sim-severe" style="background: #ff2244; border: none; color: #fff; padding: 10px; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 11px; transition: transform 0.1s; box-shadow: 0 4px 10px rgba(255,34,68,0.3);">Alerta Crítica</button>
-                <button id="btn-sim-moderate" style="background: #3de66f; border: none; color: #333; padding: 10px; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 11px; transition: transform 0.1s; box-shadow: 0 4px 10px rgba(255,255,0,0.2);">Evento Menor</button>
-            </div>
-            <button id="btn-abortar-sim" style="margin-top: 16px; background: transparent; border: none; color: #666; cursor: pointer; font-size: 11px; text-decoration: underline;"> Cancelar Simulación</button>
+            <button id="btn-abortar-tsu" style="margin-top: 6px; background: transparent; border: none; color: #888; cursor: pointer; font-size: 11px; text-decoration: underline;">Cancelar Simulación</button>
         `;
-
-        const botones = menuHTML.querySelectorAll('button');
-        botones.forEach(b => {
-            b.onmouseenter = () => b.style.transform = 'scale(1.03)';
-            b.onmouseleave = () => b.style.transform = 'scale(1)';
-        });
-
-        document.getElementById('btn-sim-severe').onclick = () => disparar("Severe");
-        document.getElementById('btn-sim-moderate').onclick = () => disparar("Moderate");
-        document.getElementById('btn-abortar-sim').onclick = () => menuHTML.remove();
-
-        function disparar(intensidadTipo) {
-            const avisoStr = (intensidadTipo === "Severe") ? "Alerta Crítica" : "Sismo Detectado";
-
-            const datosSimulados = {
-                aviso: avisoStr,
-                intensidad: intensidadTipo, 
-                zona: zonaIdentificada, 
-                sensor: sensorMasCercano.nombre,
-                lat: sensorMasCercano.lat,     
-                lon: sensorMasCercano.lon,
-                fecha: new Date().toLocaleString('es-MX'),
-                esSimulacion: true
-            };
-
+        const dispararTsunamiSim = (nivel, estados, altura, eta) => {
             menuHTML.remove();
-            ejecutarNuevaAlerta(datosSimulados, true);
-        }
-    });
+            if (typeof ejecutarAlertaTsunami === 'function') {
+                ejecutarAlertaTsunami({
+                    id: `SIM_TSUNAMI_${Date.now()}`,
+                    nivel: nivel,
+                    estados: estados,
+                    altura: altura,
+                    eta: eta,
+                    esSimulacion: true
+                });
+            }
+        };
+        document.getElementById('btn-tsu-verde').onclick = () =>
+            dispararTsunamiSim("INFORMATIVO DE TSUNAMI", ["Guerrero", "Oaxaca", "Chiapas"], "Sin oleaje significativo", "Evaluado");
+        document.getElementById('btn-tsu-amarillo').onclick = () =>
+            dispararTsunamiSim("ADVERTENCIA DE TSUNAMI", ["Jalisco", "Colima", "Michoacán", "Guerrero"], "< 0.5 m", "35 min");
+        document.getElementById('btn-tsu-naranja').onclick = () =>
+            dispararTsunamiSim("ALERTA DE TSUNAMI", ["Guerrero", "Oaxaca", "Michoacán", "Chiapas"], "0.8 m - 1.5 m", "22 min");
+        document.getElementById('btn-tsu-rojo').onclick = () =>
+            dispararTsunamiSim("ALARMA DE TSUNAMI", ["Guerrero", "Oaxaca", "Michoacán", "Colima", "Chiapas"], "2.0 m - 3.5 m", "15 min");
+        document.getElementById('btn-abortar-tsu').onclick = () => menuHTML.remove();
+    };
+    document.getElementById('btn-modo-sismo').onclick = () => {
+        menuHTML.innerHTML = `
+            <h4 style="margin: 0 0 8px 0; font-size: 16px; color: #00bcff; text-transform: uppercase; letter-spacing: 1px;">Simulación SASEPA</h4>
+            <p id="sim-instruccion" style="margin: 0; font-size: 13px; color: #cccccc;">📡 Selecciona un <b>sensor</b> activo en el mapa para usarlo como origen.</p>
+            <button id="btn-cancelar-sim-sismo" style="margin-top: 12px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: #aaa; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 11px;">Cancelar</button>
+        `;
+        mapUltimo.getCanvas().style.cursor = 'crosshair';
+        const cancelarClickSismo = () => {
+            mapUltimo.getCanvas().style.cursor = '';
+            menuHTML.remove();
+        };
+        document.getElementById('btn-cancelar-sim-sismo').onclick = cancelarClickSismo;
+        mapUltimo.once('click', (e) => {
+            if (!document.getElementById('sasepa-sim-menu')) return;
+            const { lng, lat } = e.lngLat;
+            if (!window.MIS_SENSORES || window.MIS_SENSORES.length === 0) {
+                console.error("No se encontró el array de sensores.");
+                mapUltimo.getCanvas().style.cursor = '';
+                menuHTML.remove();
+                return;
+            }
+            let sensorMasCercano = null;
+            let distanciaMinima = Infinity;
+            window.MIS_SENSORES.forEach(sensor => {
+                const R = 6371; 
+                const dLat = (sensor.lat - lat) * Math.PI / 180;
+                const dLon = (sensor.lon - lng) * Math.PI / 180;
+                const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                          Math.cos(lat * Math.PI / 180) * Math.cos(sensor.lat * Math.PI / 180) * Math.sin(dLon/2) * Math.sin(dLon/2);
+                const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+                const distancia = R * c; 
+                if (distancia < distanciaMinima) {
+                    distanciaMinima = distancia;
+                    sensorMasCercano = sensor;
+                }
+            });
+            const kmTolerancia = 15;
+            if (distanciaMinima > kmTolerancia) {
+                mapUltimo.getCanvas().style.cursor = '';
+                const instruccion = document.getElementById('sim-instruccion');
+                if (instruccion) {
+                    instruccion.innerHTML = `⚠️ <span style="color: #ff3333;">ERROR: Debes seleccionar un sensor.</span><br>Por favor, selecciona un sensor o cancela la simulación.`;
+                }
+                setTimeout(() => { lanzarPruebaSasepa(); }, 1500);
+                return;
+            }
+            mapUltimo.getCanvas().style.cursor = '';
+            const obtenerZonaDinamica = (nombreEstacion) => {
+                if (!nombreEstacion) return "Zona de Cobertura Interna";
+                const nombreUpper = nombreEstacion.toUpperCase();
+                if (nombreUpper.includes("JL") || nombreUpper.includes("JALISCO")) return "Costa de Jalisco";
+                if (nombreUpper.includes("CL") || nombreUpper.includes("COLIMA")) return "Costa de Colima";
+                if (nombreUpper.includes("MC") || nombreUpper.includes("MICHOACÁN") || nombreUpper.includes("MICHOACAN")) return "Costa/Zona de Michoacán";
+                if (nombreUpper.includes("GR") || nombreUpper.includes("GUERRERO")) return "Costa/Zona de Guerrero";
+                if (nombreUpper.includes("PB") || nombreUpper.includes("PUEBLA")) return "Puebla";
+                if (nombreUpper.includes("OX") || nombreUpper.includes("OAXACA")) return "Costa/Zona de Oaxaca";
+                return "Zona de Cobertura Interna"; 
+            };
+            const zonaIdentificada = obtenerZonaDinamica(sensorMasCercano.nombre);
+            menuHTML.innerHTML = `
+                <h4 style="margin: 0 0 6px 0; font-size: 14px; color: #00bcff; text-transform: uppercase; letter-spacing: 1px;">Estación Detectada</h4>
+                <div style="background: rgba(255,255,255,0.03); border-radius: 8px; padding: 10px; margin-bottom: 14px; border: 1px solid rgba(255,255,255,0.05); font-size: 12px; text-align: left;">
+                    <div style="margin-bottom: 4px;"><span style="color: #888;">Sensor:</span> <b style="color: #fff;">${sensorMasCercano.nombre}</b></div>
+                    <div style="margin-bottom: 4px;"><span style="color: #888;">Región:</span> <span style="color: #fff;">${zonaIdentificada}</span></div>
+                    <div><span style="color: #888;">Coord:</span> <span style="color: #00ffaa;">${sensorMasCercano.lat.toFixed(4)}, ${sensorMasCercano.lon.toFixed(4)}</span></div>
+                </div>
+                
+                <p style="margin: 0 0 8px 0; font-size: 11px; color: #aaa; text-align: left; font-weight: bold;">Selecciona Intensidad de Origen:</p>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; justify-content: center;">
+                    <button id="btn-sim-severe" style="background: #ff2244; border: none; color: #fff; padding: 10px; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 11px; transition: transform 0.1s; box-shadow: 0 4px 10px rgba(255,34,68,0.3);">Alerta Crítica</button>
+                    <button id="btn-sim-moderate" style="background: #3de66f; border: none; color: #333; padding: 10px; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 11px; transition: transform 0.1s; box-shadow: 0 4px 10px rgba(255,255,0,0.2);">Evento Menor</button>
+                </div>
+                <button id="btn-abortar-sim" style="margin-top: 16px; background: transparent; border: none; color: #666; cursor: pointer; font-size: 11px; text-decoration: underline;"> Cancelar Simulación</button>
+            `;
+            const botones = menuHTML.querySelectorAll('button');
+            botones.forEach(b => {
+                b.onmouseenter = () => b.style.transform = 'scale(1.03)';
+                b.onmouseleave = () => b.style.transform = 'scale(1)';
+            });
+            document.getElementById('btn-sim-severe').onclick = () => disparar("Severe");
+            document.getElementById('btn-sim-moderate').onclick = () => disparar("Moderate");
+            document.getElementById('btn-abortar-sim').onclick = () => menuHTML.remove();
+            function disparar(intensidadTipo) {
+                const avisoStr = (intensidadTipo === "Severe") ? "Alerta Crítica" : "Sismo Detectado";
+                const datosSimulados = {
+                    aviso: avisoStr,
+                    intensidad: intensidadTipo, 
+                    zona: zonaIdentificada, 
+                    sensor: sensorMasCercano.nombre,
+                    lat: sensorMasCercano.lat,     
+                    lon: sensorMasCercano.lon,
+                    fecha: new Date().toLocaleString('es-MX'),
+                    esSimulacion: true
+                };
+                menuHTML.remove();
+                ejecutarNuevaAlerta(datosSimulados, true);
+            }
+        });
+    };
 }
 
 function mostrarConteoSimulacroNacional() {
@@ -2713,23 +2763,6 @@ async function aceptarTerminos() {
     }
 }
 
-function toggleAudioSasepa() {
-    const icono = document.getElementById('icono-audio');
-    const boton = document.getElementById('btn-toggle-audio');
-    
-    sonidoActivado = !sonidoActivado;
-
-    if (sonidoActivado) {
-        icono.className = 'fas fa-volume-up';
-        boton.style.color = '#42df04';
-        console.log("Sonido SASEPA: Activado");
-    } else {
-        icono.className = 'fas fa-volume-mute';
-        boton.style.color = '#ff4d4d';
-        console.log("🔇 Sonido SASEPA: Silenciado");
-    }
-}
-
 async function limpiarAudios() {
     if (window.audioContext && window.audioContext.state !== 'closed') {
         await window.audioContext.suspend(); 
@@ -3145,8 +3178,19 @@ function cerrarSasepaPanel() {
 
 function cambiarCapaMapbox(tipo, activo) {
     const visibility = activo ? 'visible' : 'none';
+    if (tipo === 'ssn') {
+        if (typeof mapUltimo !== 'undefined' && mapUltimo && mapUltimo.getLayer('sismos-ssn-layer')) {
+            mapUltimo.setLayoutProperty('sismos-ssn-layer', 'visibility', visibility);
+            if (mapUltimo.getLayer('sismos-ssn-layer-glow')) {
+                mapUltimo.setLayoutProperty('sismos-ssn-layer-glow', 'visibility', visibility);
+            }
+            sismosSSNActivosEnMapa = activo;
+        } else if (activo) {
+            consultarUltimosSismosSSN(false);
+        }
+        return;
+    }
     const mapLayers = {
-        'ssn': 'sismos-ssn-layer',    
         'placas': 'placas-layer-id',        
         'sensores': 'layer-sensores-alerta',
         'ondas': 'layer-ondas'             
@@ -3283,156 +3327,839 @@ function calcularMercalliYColor(mag, profundidad) {
 
 async function consultarUltimosSismosSSN(esVerificacionAutomatica = false) {
     const tickerEl = document.getElementById('ticker-text');
-    if (typeof sismosSSNActivosEnMapa !== 'undefined' && sismosSSNActivosEnMapa && !esVerificacionAutomatica) {
+    if (
+        typeof sismosSSNActivosEnMapa !== 'undefined' &&
+        sismosSSNActivosEnMapa &&
+        !esVerificacionAutomatica
+    ) {
         sismosSSNActivosEnMapa = false;
-        if (typeof popupSSNActual !== 'undefined' && popupSSNActual) { popupSSNActual.remove(); popupSSNActual = null; }
+        if (typeof popupSSNActual !== 'undefined' && popupSSNActual) {
+            popupSSNActual.remove();
+            popupSSNActual = null;
+        }
         if (typeof mapUltimo !== 'undefined' && mapUltimo) {
-            if (mapUltimo.getLayer('sismos-ssn-layer-glow')) mapUltimo.removeLayer('sismos-ssn-layer-glow');
-            if (mapUltimo.getLayer('sismos-ssn-layer')) mapUltimo.removeLayer('sismos-ssn-layer');
-            if (mapUltimo.getSource('sismos-ssn-source')) mapUltimo.removeSource('sismos-ssn-source');
+            if (mapUltimo.getLayer('sismos-ssn-layer-glow')) {
+                mapUltimo.removeLayer('sismos-ssn-layer-glow');
+            }
+            if (mapUltimo.getLayer('sismos-ssn-layer')) {
+                mapUltimo.removeLayer('sismos-ssn-layer');
+            }
+            if (mapUltimo.getSource('sismos-ssn-source')) {
+                mapUltimo.removeSource('sismos-ssn-source');
+            }
         }
         if (tickerEl) {
-            tickerEl.innerHTML = `<span style="color: #ffcc00; font-weight: bold;">[SSN] Capa desactivada.</span>`;
-            setTimeout(() => { tickerEl.innerHTML = ""; }, 3000);
+            tickerEl.innerHTML =
+                `<span style="color:#ffcc00;font-weight:bold;">
+                [SSN] Capa desactivada.
+                </span>`;
+            setTimeout(() => {
+                if (tickerEl) tickerEl.innerHTML = "";
+            }, 3000);
         }
         return;
     }
     if (tickerEl && !esVerificacionAutomatica) {
-        tickerEl.innerHTML = `<span style="color: #00d4ff; font-weight: bold;">[SSN] Sincronizando sismos del día desde la web del SSN...</span>`;
+        tickerEl.innerHTML =
+            `<span style="color:#00d4ff;font-weight:bold;">
+            [SSN] Sincronizando sismos del día...
+            </span>`;
     }
     try {
-        const ssnUrl = 'https://www.ssn.unam.mx/sismicidad/ultimos/';
-        const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(ssnUrl)}`;
-        const res = await fetch(proxyUrl);
-        if (!res.ok) throw new Error("Error al conectar con la página del SSN");
-        const htmlText = await res.text();
-        const parser = new DOMParser();
-        const doc = parser.parseFromString(htmlText, "text/html");
-        const filas = doc.querySelectorAll("table.table-condensed tr");
-        if (!filas || filas.length <= 1) throw new Error("No se encontraron registros en la tabla");
-        let geojsonFeatures = [];
-        const hoy = new Date();
-        const anioActual = hoy.getFullYear();
-        const mesActual = String(hoy.getMonth() + 1).padStart(2, '0');
-        const diaActual = String(hoy.getDate()).padStart(2, '0');
-        filas.forEach((fila) => {
-            const celdas = fila.querySelectorAll("td");
-            if (celdas.length >= 4) {
-                const magText = celdas[0]?.textContent.trim() || "";
-                const mag = parseFloat(magText);
-                if (isNaN(mag)) return;
-                const fechaHoraText = celdas[1]?.textContent.trim() || "";
-                if (!fechaHoraText.includes(`${anioActual}-${mesActual}-${diaActual}`)) {
-                    return; 
-                }
-                const epicentroCelda = celdas[2];
-                const localizacion = epicentroCelda?.querySelector("b")?.textContent.trim() || epicentroCelda?.textContent.trim() || "México";
-                const textoCompletoTerceraCelda = epicentroCelda?.textContent || "";
-                const coordsMatch = textoCompletoTerceraCelda.match(/(-?[\d.]+)°\s*,\s*(-?[\d.]+)°/);
-                const profText = celdas[3]?.textContent.trim() || "10 km";
-                const profMatch = profText.match(/([\d.]+)/);
-                const prof = profMatch ? parseFloat(profMatch[1]) : 10;
-                if (coordsMatch) {
-                    const lat = parseFloat(coordsMatch[1]);
-                    const lon = parseFloat(coordsMatch[2]);
-                    if (!isNaN(lat) && !isNaN(lon)) {
-                        const mercalliInfo = typeof calcularMercalliYColor === 'function' 
-                            ? calcularMercalliYColor(mag, prof) 
-                            : { color: '#ffcc00', romano: 'IV', desc: "Moderado", efecto: 'Percibido' };
-                        geojsonFeatures.push({
-                            type: 'Feature',
-                            geometry: { type: 'Point', coordinates: [lon, lat] },
-                            properties: {
-                                magnitud: mag.toFixed(1),
-                                localizacion: localizacion,
-                                profundidad: prof.toFixed(1) + " km",
-                                fecha: fechaHoraText,
-                                color: mercalliInfo.color,
-                                mercalliRomano: mercalliInfo.romano,
-                                mercalliDesc: mercalliInfo.desc,
-                                efecto: mercalliInfo.efecto
-                            }
-                        });
+        const rssUrl = 'https://www.ssn.unam.mx/rss/ultimos-sismos.xml';
+        const proxies = [
+            {
+                url: `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(rssUrl)}`,
+                esJsonWrapper: false
+            },
+            {
+                url: `https://api.allorigins.win/get?url=${encodeURIComponent(rssUrl)}&_=${Date.now()}`,
+                esJsonWrapper: true
+            }
+        ];
+        let xmlText = "";
+        for (const proxy of proxies) {
+            try {
+                const controller = new AbortController();
+                const timeout = setTimeout(() => {
+                    controller.abort();
+                }, 12000);
+                const res = await fetch(proxy.url, {
+                    method: 'GET',
+                    cache: 'no-store',
+                    signal: controller.signal,
+                    headers: {
+                        'Accept': 'application/rss+xml, application/xml, text/xml, */*'
                     }
+                });
+                clearTimeout(timeout);
+                if (!res.ok) {
+                    console.warn(
+                        `[SSN] Proxy respondió HTTP ${res.status}`
+                    );
+                    continue;
+                }
+                let texto = "";
+                if (proxy.esJsonWrapper) {
+                    const jsonData = await res.json();
+                    texto = jsonData.contents || "";
+                } else {
+                    texto = await res.text();
+                }
+                if (
+                    texto &&
+                    texto.includes('<') &&
+                    texto.toLowerCase().includes('<item')
+                ) {
+                    xmlText = texto;
+                    break;
+                }
+            } catch (errProxy) {
+                console.warn(
+                    "[SSN] Proxy falló, intentando respaldo...",
+                    errProxy
+                );
+            }
+        }
+        if (!xmlText) {
+            throw new Error(
+                "No se pudo descargar el RSS del SSN mediante los proxies."
+            );
+        }
+        const parser = new DOMParser();
+        const xmlDoc = parser.parseFromString(xmlText, "text/xml");
+        if (xmlDoc.querySelector('parsererror')) {
+            throw new Error("El RSS del SSN contiene XML inválido.");
+        }
+        const items = xmlDoc.getElementsByTagName('item');
+        if (!items || items.length === 0) {
+            throw new Error("El RSS no contiene eventos.");
+        }
+        const partesFecha = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'America/Mexico_City',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit'
+        }).formatToParts(new Date());
+        const obtenerParte = (tipo) =>
+            partesFecha.find(p => p.type === tipo)?.value || "";
+        const fechaCDMX =
+            `${obtenerParte('year')}-${obtenerParte('month')}-${obtenerParte('day')}`;
+
+        let geojsonFeatures = [];
+        for (const item of items) {
+            const titulo =
+                item.querySelector('title')?.textContent?.trim() || "";
+            const desc =
+                item.querySelector('description')?.textContent || "";
+            const comaIndex = titulo.indexOf(',');
+            if (comaIndex === -1) continue;
+            const mag = parseFloat(
+                titulo.substring(0, comaIndex).trim()
+            );
+            const localizacion =
+                titulo.substring(comaIndex + 1).trim();
+            if (!Number.isFinite(mag)) continue;
+            const fechaMatch = desc.match(
+                /Fecha:\s*(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})/i
+            );
+            let fechaHoraText = "";
+            if (fechaMatch) {
+                fechaHoraText =
+                    `${fechaMatch[1]} ${fechaMatch[2]}`;
+            } else {
+                const fechaAlternativa = desc.match(
+                    /\b(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})\b/
+                );
+                if (fechaAlternativa) {
+                    fechaHoraText = fechaAlternativa[1];
                 }
             }
+            if (!fechaHoraText) continue;
+            const fechaEvento = fechaHoraText.substring(0, 10);
+            if (fechaEvento !== fechaCDMX) continue;
+            let lat = NaN;
+            let lon = NaN;
+            const nodosLat = item.getElementsByTagNameNS(
+                '*',
+                'lat'
+            );
+            const nodosLon = item.getElementsByTagNameNS(
+                '*',
+                'long'
+            );
+            if (nodosLat.length > 0 && nodosLon.length > 0) {
+                lat = parseFloat(nodosLat[0].textContent);
+                lon = parseFloat(nodosLon[0].textContent);
+            }
+            if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+                const coordsMatch = desc.match(
+                    /Lat\/Lon:\s*(-?\d+(?:\.\d+)?)\s*\/\s*(-?\d+(?:\.\d+)?)/i
+                );
+                if (coordsMatch) {
+                    lat = parseFloat(coordsMatch[1]);
+                    lon = parseFloat(coordsMatch[2]);
+                }
+            }
+            if (
+                !Number.isFinite(lat) ||
+                !Number.isFinite(lon) ||
+                lat < -90 ||
+                lat > 90 ||
+                lon < -180 ||
+                lon > 180
+            ) {
+                continue;
+            }
+            const profMatch = desc.match(
+                /Profundidad:\s*([\d.]+)/i
+            );
+            const prof = profMatch
+                ? parseFloat(profMatch[1])
+                : 10;
+            const mercalliInfo =
+                typeof calcularMercalliYColor === 'function'
+                    ? calcularMercalliYColor(mag, prof)
+                    : {
+                        color: '#ffcc00',
+                        romano: 'IV',
+                        desc: 'Moderado',
+                        efecto: 'Percibido'
+                    };
+            geojsonFeatures.push({
+                type: 'Feature',
+                geometry: {
+                    type: 'Point',
+                    coordinates: [lon, lat]
+                },
+                properties: {
+                    magnitud: mag.toFixed(1),
+                    localizacion: localizacion,
+                    profundidad: prof.toFixed(1) + " km",
+                    fecha: fechaHoraText,
+                    color: mercalliInfo.color,
+                    mercalliRomano: mercalliInfo.romano,
+                    mercalliDesc: mercalliInfo.desc,
+                    efecto: mercalliInfo.efecto
+                }
+            });
+        }
+        geojsonFeatures.sort((a, b) => {
+            return new Date(b.properties.fecha.replace(' ', 'T')) -
+                   new Date(a.properties.fecha.replace(' ', 'T'));
         });
         if (geojsonFeatures.length > 0) {
             const sismoMasReciente = geojsonFeatures[0];
-            const identificadorActual = `${sismoMasReciente.properties.fecha}-${sismoMasReciente.properties.magnitud}-${sismoMasReciente.properties.localizacion}`;
-            if (esVerificacionAutomatica && typeof ultimoSismoSSNRegistrado !== 'undefined' && ultimoSismoSSNRegistrado !== null && ultimoSismoSSNRegistrado !== identificadorActual) {
-                if (typeof sonidoActivado === 'undefined' || sonidoActivado) {
-                    const audioSSN = document.getElementById('sonidoreportessn');
+            const identificadorActual =
+                `${sismoMasReciente.properties.fecha}-` +
+                `${sismoMasReciente.properties.magnitud}-` +
+                `${sismoMasReciente.properties.localizacion}`;
+            if (
+                esVerificacionAutomatica &&
+                typeof ultimoSismoSSNRegistrado !== 'undefined' &&
+                ultimoSismoSSNRegistrado !== null &&
+                ultimoSismoSSNRegistrado !== identificadorActual
+            ) {
+                if (
+                    typeof sonidoActivado === 'undefined' ||
+                    sonidoActivado
+                ) {
+                    const audioSSN =
+                        document.getElementById('sonidoreportessn');
                     if (audioSSN) {
                         audioSSN.currentTime = 0;
-                        audioSSN.play().catch(err => console.warn("Audio SSN bloqueado por el navegador:", err));
+                        audioSSN.play().catch(err => {
+                            console.warn(
+                                err
+                            );
+                        });
                     }
                 }
                 if (tickerEl) {
-                    tickerEl.innerHTML = `<div style="background: rgba(0, 212, 255, 0.2); border-left: 4px solid #00d4ff; padding: 5px 10px; color: #00d4ff; font-weight: bold; font-family: monospace; border-radius: 4px;"><i class="fas fa-exclamation-circle"></i> [SSN] ¡NUEVO SISMO DETECTADO! M${sismoMasReciente.properties.magnitud} ${sismoMasReciente.properties.localizacion}</div>`;
-                    setTimeout(() => { if (tickerEl) tickerEl.innerHTML = ""; }, 10000);
+                    tickerEl.innerHTML = `
+                        <div style="
+                            background:rgba(0,212,255,0.2);
+                            border-left:4px solid #00d4ff;
+                            padding:5px 10px;
+                            color:#00d4ff;
+                            font-weight:bold;
+                            font-family:monospace;
+                            border-radius:4px;
+                        ">
+                            <i class="fas fa-exclamation-circle"></i>
+                            [SSN] ¡NUEVO SISMO REGISTRADO!
+                            M${sismoMasReciente.properties.magnitud}
+                            ${sismoMasReciente.properties.localizacion}
+                        </div>
+                    `;
+                    setTimeout(() => {
+                        if (tickerEl) tickerEl.innerHTML = "";
+                    }, 10000);
                 }
             }
             ultimoSismoSSNRegistrado = identificadorActual;
         }
-        if (geojsonFeatures.length > 0 && typeof mapUltimo !== 'undefined' && mapUltimo) {
+        const pintarEnMapaSSN = () => {
+            if (
+                geojsonFeatures.length === 0 ||
+                typeof mapUltimo === 'undefined' ||
+                !mapUltimo ||
+                !mapUltimo.isStyleLoaded()
+            ) {
+                return;
+            }
             sismosSSNActivosEnMapa = true;
-            if (mapUltimo.getSource('sismos-ssn-source')) {
-                mapUltimo.getSource('sismos-ssn-source').setData({ type: 'FeatureCollection', features: geojsonFeatures });
+            const datosGeoJSON = {
+                type: 'FeatureCollection',
+                features: geojsonFeatures
+            };
+            let source = mapUltimo.getSource('sismos-ssn-source');
+            if (source) {
+                source.setData(datosGeoJSON);
             } else {
-                mapUltimo.addSource('sismos-ssn-source', { type: 'geojson', data: { type: 'FeatureCollection', features: geojsonFeatures } });
-                mapUltimo.addLayer({ id: 'sismos-ssn-layer-glow', type: 'circle', source: 'sismos-ssn-source', paint: { 'circle-radius': 10, 'circle-color': ['get', 'color'], 'circle-opacity': 0.5, 'circle-blur': 0.5 } });
-                mapUltimo.addLayer({ id: 'sismos-ssn-layer', type: 'circle', source: 'sismos-ssn-source', paint: { 'circle-radius': 4.5, 'circle-color': ['get', 'color'], 'circle-stroke-width': 1.5, 'circle-stroke-color': '#ffffff' } });
-                mapUltimo.on('click', 'sismos-ssn-layer', (e) => {
-                    const p = e.features[0].properties;
-                    if (typeof popupSSNActual !== 'undefined' && popupSSNActual) popupSSNActual.remove();
-                    const htmlChingon = `
-                        <div style="padding: 0; margin: -10px; border-radius: 10px; overflow: hidden; background: #0b1120; border: 1px solid #38bdf8; box-shadow: 0 10px 25px rgba(0,0,0,0.5);">
-                            <div style="background: linear-gradient(90deg, #0284c7, #0f172a); padding: 8px 12px; color: white; font-weight: bold; text-transform: uppercase; font-size: 10px; letter-spacing: 1px;">
-                                <i class="fas fa-wave-square"></i> REPORTE OFICIAL SSN (HOY)
-                            </div>
-                            <div style="padding: 12px;">
-                                <div style="display: flex; align-items: center; margin-bottom: 8px;">
-                                    <div style="font-size: 18px; color: #fbbf24; margin-right: 10px; font-weight: 800;">M ${p.magnitud}</div>
-                                    <div>
-                                        <div style="color: #94a3b8; font-size: 9px; text-transform: uppercase;">Intensidad Mercalli</div>
-                                        <div style="color: ${p.color}; font-weight: bold; font-size: 11px; text-shadow: 0px 0px 2px rgba(0,0,0,0.8);">${p.mercalliRomano} ${p.mercalliDesc}</div>
-                                    </div>
-                                </div>
-                                <div style="color: #f1f5f9; font-size: 11px; margin-bottom: 8px; line-height: 1.3;">${p.localizacion}</div>
-                                <div style="display: flex; justify-content: space-between; border-top: 1px solid #1e293b; padding-top: 8px;">
-                                    <div style="color: #38bdf8; font-size: 9px;">PROF: <span style="color:#fff">${p.profundidad}</span></div>
-                                    <div style="color: #38bdf8; font-size: 9px;">FECHA: <span style="color:#fff">${p.fecha}</span></div>
-                                </div>
-                            </div>
-                        </div>`;
-                    popupSSNActual = new mapboxgl.Popup({ className: 'popup-ssn-custom' }).setLngLat(e.lngLat).setHTML(htmlChingon).addTo(mapUltimo);
+                mapUltimo.addSource('sismos-ssn-source', {
+                    type: 'geojson',
+                    data: datosGeoJSON
                 });
             }
-            if (tickerEl && !esVerificacionAutomatica) {
-                tickerEl.innerHTML = `<div style="background: rgba(0, 212, 255, 0.1); border-left: 4px solid #00d4ff; padding: 5px 10px; color: #00d4ff; font-weight: bold; font-family: monospace; border-radius: 4px;"><i class="fas fa-satellite-dish"></i> [SSN] ${geojsonFeatures.length} SISMOS CARGADOS</div>`;
-                setTimeout(() => { if (tickerEl) tickerEl.innerHTML = ""; }, 10000);
+            if (!mapUltimo.getLayer('sismos-ssn-layer-glow')) {
+                mapUltimo.addLayer({
+                    id: 'sismos-ssn-layer-glow',
+                    type: 'circle',
+                    source: 'sismos-ssn-source',
+                    paint: {
+                        'circle-radius': 10,
+                        'circle-color': ['get', 'color'],
+                        'circle-opacity': 0.5,
+                        'circle-blur': 0.5
+                    }
+                });
             }
-        } else {
+            if (!mapUltimo.getLayer('sismos-ssn-layer')) {
+                mapUltimo.addLayer({
+                    id: 'sismos-ssn-layer',
+                    type: 'circle',
+                    source: 'sismos-ssn-source',
+                    paint: {
+                        'circle-radius': 4.5,
+                        'circle-color': ['get', 'color'],
+                        'circle-stroke-width': 1.5,
+                        'circle-stroke-color': '#ffffff'
+                    }
+                });
+            }
+            if (!mapUltimo.__ssnClickHandler) {
+                mapUltimo.__ssnClickHandler = (e) => {
+                    if (!e.features || !e.features.length) return;
+                    const p = e.features[0].properties;
+                    if (
+                        typeof popupSSNActual !== 'undefined' &&
+                        popupSSNActual
+                    ) {
+                        popupSSNActual.remove();
+                    }
+                    const htmlChingon = `
+                        <div style="
+                            padding:0;
+                            margin:-10px;
+                            border-radius:10px;
+                            overflow:hidden;
+                            background:#0b1120;
+                            border:1px solid #38bdf8;
+                            box-shadow:0 10px 25px rgba(0,0,0,0.5);
+                        ">
+                            <div style="
+                                background:linear-gradient(90deg,#0284c7,#0f172a);
+                                padding:8px 12px;
+                                color:white;
+                                font-weight:bold;
+                                text-transform:uppercase;
+                                font-size:10px;
+                                letter-spacing:1px;
+                            ">
+                                <i class="fas fa-wave-square"></i>
+                                REPORTE OFICIAL SSN (HOY)
+                            </div>
+
+                            <div style="padding:12px;">
+
+                                <div style="
+                                    display:flex;
+                                    align-items:center;
+                                    margin-bottom:8px;
+                                ">
+                                    <div style="
+                                        font-size:18px;
+                                        color:#fbbf24;
+                                        margin-right:10px;
+                                        font-weight:800;
+                                    ">
+                                        M ${p.magnitud}
+                                    </div>
+
+                                    <div>
+                                        <div style="
+                                            color:#94a3b8;
+                                            font-size:9px;
+                                            text-transform:uppercase;
+                                        ">
+                                            Intensidad Mercalli
+                                        </div>
+
+                                        <div style="
+                                            color:${p.color};
+                                            font-weight:bold;
+                                            font-size:11px;
+                                        ">
+                                            ${p.mercalliRomano}
+                                            ${p.mercalliDesc}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div style="
+                                    color:#f1f5f9;
+                                    font-size:11px;
+                                    margin-bottom:8px;
+                                    line-height:1.3;
+                                ">
+                                    ${p.localizacion}
+                                </div>
+
+                                <div style="
+                                    display:flex;
+                                    justify-content:space-between;
+                                    border-top:1px solid #1e293b;
+                                    padding-top:8px;
+                                ">
+                                    <div style="
+                                        color:#38bdf8;
+                                        font-size:9px;
+                                    ">
+                                        PROF:
+                                        <span style="color:#fff">
+                                            ${p.profundidad}
+                                        </span>
+                                    </div>
+
+                                    <div style="
+                                        color:#38bdf8;
+                                        font-size:9px;
+                                    ">
+                                        FECHA:
+                                        <span style="color:#fff">
+                                            ${p.fecha}
+                                        </span>
+                                    </div>
+                                </div>
+
+                            </div>
+                        </div>
+                    `;
+
+                    popupSSNActual = new mapboxgl.Popup({
+                        className: 'popup-ssn-custom'
+                    })
+                        .setLngLat(e.lngLat)
+                        .setHTML(htmlChingon)
+                        .addTo(mapUltimo);
+                };
+
+                mapUltimo.on(
+                    'click',
+                    'sismos-ssn-layer',
+                    mapUltimo.__ssnClickHandler
+                );
+            }
+        };
+
+        if (geojsonFeatures.length > 0) {
+
+            if (
+                typeof mapUltimo !== 'undefined' &&
+                mapUltimo &&
+                mapUltimo.isStyleLoaded()
+            ) {
+                pintarEnMapaSSN();
+
+            } else if (
+                typeof mapUltimo !== 'undefined' &&
+                mapUltimo
+            ) {
+
+                if (!window.__ssnMapWaitTimer) {
+
+                    window.__ssnMapWaitTimer = setInterval(() => {
+
+                        if (
+                            typeof mapUltimo !== 'undefined' &&
+                            mapUltimo &&
+                            mapUltimo.isStyleLoaded()
+                        ) {
+
+                            clearInterval(window.__ssnMapWaitTimer);
+                            window.__ssnMapWaitTimer = null;
+
+                            pintarEnMapaSSN();
+                        }
+
+                    }, 400);
+
+                    setTimeout(() => {
+
+                        if (window.__ssnMapWaitTimer) {
+                            clearInterval(window.__ssnMapWaitTimer);
+                            window.__ssnMapWaitTimer = null;
+                        }
+
+                    }, 30000);
+                }
+            }
+
             if (tickerEl && !esVerificacionAutomatica) {
-                tickerEl.innerHTML = `<span style="color: #ffcc00;">No hay sismos registrados para el día de hoy o la tabla está vacía.</span>`;
-                setTimeout(() => { if (tickerEl) tickerEl.innerHTML = ""; }, 10000);
+
+                tickerEl.innerHTML = `
+                    <div style="
+                        background:rgba(0,212,255,0.1);
+                        border-left:4px solid #00d4ff;
+                        padding:5px 10px;
+                        color:#00d4ff;
+                        font-weight:bold;
+                        font-family:monospace;
+                        border-radius:4px;
+                    ">
+                        <i class="fas fa-satellite-dish"></i>
+                        [SSN] ${geojsonFeatures.length} SISMOS CARGADOS
+                    </div>
+                `;
+
+                setTimeout(() => {
+                    if (tickerEl) tickerEl.innerHTML = "";
+                }, 10000);
+            }
+
+        } else {
+
+            if (tickerEl && !esVerificacionAutomatica) {
+
+                tickerEl.innerHTML = `
+                    <span style="color:#ffcc00;">
+                        No hay sismos registrados para el día de hoy.
+                    </span>
+                `;
+
+                setTimeout(() => {
+                    if (tickerEl) tickerEl.innerHTML = "";
+                }, 10000);
             }
         }
+
     } catch (e) {
-        console.error("Error SSN:", e);
+
+        console.error("[SSN] Error:", e);
+
         if (tickerEl && !esVerificacionAutomatica) {
-            tickerEl.innerHTML = `<span style="color: #ff3333;">Error al conectar con el SSN. Vuelve a intentar.</span>`;
-            setTimeout(() => { if (tickerEl) tickerEl.innerHTML = ""; }, 10000);
+
+            tickerEl.innerHTML = `
+                <span style="color:#ff3333;">
+                    Error al conectar con el SSN.
+                    Vuelve a intentar.
+                </span>
+            `;
+
+            setTimeout(() => {
+                if (tickerEl) tickerEl.innerHTML = "";
+            }, 10000);
         }
     }
 }
 
 function iniciarProgramadorSSN() {
-    consultarUltimosSismosSSN(false);
+    if (window.__ssnProgramadorIniciado) {
+        return;
+    }
+
+    window.__ssnProgramadorIniciado = true;
+
+    console.log("[SSN] Programador automático iniciado.");
+
+    setTimeout(() => {
+        consultarUltimosSismosSSN(false);
+    }, 2000);
+
     setInterval(() => {
         consultarUltimosSismosSSN(true);
     }, 600000);
+}
+
+function iniciarCicloAudioYVozTsunami(mensajeVoz) {
+    detenerAudioYVozTsunami();
+    if (typeof sonidoActivado !== 'undefined' && !sonidoActivado) return;
+
+    const audioTsunami = document.getElementById('sonidoTsunami');
+    if (!audioTsunami) return;
+
+    bucleTsunamiActivo = true;
+    const tiempoFinBucle = Date.now() + 125000;
+
+    timerFinAudioTsunami = setTimeout(() => {
+        detenerAudioYVozTsunami();
+    }, 125000);
+
+    const reproducirPasoSonido = () => {
+        if (!bucleTsunamiActivo || Date.now() >= tiempoFinBucle) {
+            detenerAudioYVozTsunami();
+            return;
+        }
+        audioTsunami.loop = false;
+        audioTsunami.currentTime = 0;
+        audioTsunami.onended = () => {
+            if (!bucleTsunamiActivo || Date.now() >= tiempoFinBucle) {
+                detenerAudioYVozTsunami();
+                return;
+            }
+            reproducirPasoVoz();
+        };
+        audioTsunami.play().catch(() => {
+            if (bucleTsunamiActivo && Date.now() < tiempoFinBucle) {
+                reproducirPasoVoz();
+            }
+        });
+    };
+
+    const reproducirPasoVoz = () => {
+        if (!bucleTsunamiActivo || Date.now() >= tiempoFinBucle) {
+            detenerAudioYVozTsunami();
+            return;
+        }
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+            const msg = new SpeechSynthesisUtterance(mensajeVoz);
+            msg.lang = 'es-MX';
+            msg.rate = 1.15;
+            msg.onend = () => {
+                if (bucleTsunamiActivo && Date.now() < tiempoFinBucle) {
+                    setTimeout(reproducirPasoSonido, 400);
+                } else {
+                    detenerAudioYVozTsunami();
+                }
+            };
+            msg.onerror = () => {
+                if (bucleTsunamiActivo && Date.now() < tiempoFinBucle) {
+                    setTimeout(reproducirPasoSonido, 1000);
+                }
+            };
+            window.speechSynthesis.speak(msg);
+        } else {
+            setTimeout(reproducirPasoSonido, 1000);
+        }
+    };
+
+    reproducirPasoSonido();
+}
+
+function detenerAudioYVozTsunami() {
+    bucleTsunamiActivo = false;
+    if (timerFinAudioTsunami) {
+        clearTimeout(timerFinAudioTsunami);
+        timerFinAudioTsunami = null;
+    }
+    const audioTsunami = document.getElementById('sonidoTsunami');
+    if (audioTsunami) {
+        audioTsunami.onended = null;
+        audioTsunami.pause();
+        audioTsunami.currentTime = 0;
+    }
+    if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+    }
+}
+
+async function obtenerCostasExactasMexico() {
+    if (costasExactasMexicoCache) return costasExactasMexicoCache;
+    const url = 'https://raw.githubusercontent.com/angelnmara/geojson/master/mexicoHigh.json';
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("No se pudo cargar el GeoJSON oficial de México");
+    const mexicoGeoJSON = await res.json();
+    const conteoPuntos = new Map();
+    const claveCoord = (coord) => `${coord[0].toFixed(4)},${coord[1].toFixed(4)}`;
+    mexicoGeoJSON.features.forEach(f => {
+        const vistosEnEstado = new Set();
+        const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+        polys.forEach(poly => {
+            poly[0].forEach(coord => {
+                const k = claveCoord(coord);
+                if (!vistosEnEstado.has(k)) {
+                    vistosEnEstado.add(k);
+                    conteoPuntos.set(k, (conteoPuntos.get(k) || 0) + 1);
+                }
+            });
+        });
+    });
+    const featuresCosta = [];
+    mexicoGeoJSON.features.forEach(f => {
+        const nombreEstado = (f.properties.name || f.properties.ESTADO || "").toUpperCase();
+        const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+        polys.forEach(poly => {
+            const anillo = poly[0];
+            let tramoActual = [];
+            for (let i = 0; i < anillo.length; i++) {
+                const c = anillo[i];
+                const esUnicoDeEsteEstado = conteoPuntos.get(claveCoord(c)) === 1;
+                const esFronteraNorte = c[1] > 31.32 && c[0] > -114.8 && c[0] < -97.14;
+                const esFronteraSur = c[1] < 17.85 && c[0] > -92.25 && c[0] < -88.25;
+                if (esUnicoDeEsteEstado && !esFronteraNorte && !esFronteraSur) {
+                    tramoActual.push(c);
+                } else {
+                    if (tramoActual.length >= 2) {
+                        featuresCosta.push({
+                            type: "Feature",
+                            properties: { name: nombreEstado },
+                            geometry: { type: "LineString", coordinates: tramoActual }
+                        });
+                    }
+                    tramoActual = [];
+                }
+            }
+            if (tramoActual.length >= 2) {
+                featuresCosta.push({
+                    type: "Feature",
+                    properties: { name: nombreEstado },
+                    geometry: { type: "LineString", coordinates: tramoActual }
+                });
+            }
+        });
+    });
+    costasExactasMexicoCache = { type: "FeatureCollection", features: featuresCosta };
+    return costasExactasMexicoCache;
+}
+
+async function ejecutarAlertaTsunami(d) {
+    const container = document.getElementById('tsunami-minibanner');
+    const cardBg = document.getElementById('tsunami-minibanner-bg');
+    const badgeEl = document.getElementById('tsunami-mini-badge');
+    const infoEl = document.getElementById('tsunami-mini-info');
+    const estadosEl = document.getElementById('tsunami-mini-estados');
+    const lineaEstadosLabel = document.querySelector('.tsunami-mini-estados-linea strong');
+    if (!container) return;
+
+    const nivelUpper = (d.nivel || "ADVERTENCIA DE TSUNAMI").toUpperCase();
+    let colorCosta = "#facc15";
+    let badgeBg = "#facc15";
+    let badgeText = "#000000";
+    let claseFondo = "tsunami-mini-amarillo";
+    let colorEtiquetaEstados = "#fde047";
+
+    if (nivelUpper.includes("ALARMA") || nivelUpper.includes("EVACUACIÓN") || nivelUpper.includes("WARNING")) {
+        colorCosta = "#ff0000";
+        badgeBg = "#ff0000";
+        badgeText = "#ffffff";
+        claseFondo = "tsunami-mini-rojo";
+        colorEtiquetaEstados = "#ff6b6b";
+    } else if (nivelUpper.includes("ALERTA") || nivelUpper.includes("ADVISORY")) {
+        colorCosta = "#ff6b00";
+        badgeBg = "#ff6b00";
+        badgeText = "#ffffff";
+        claseFondo = "tsunami-mini-naranja";
+        colorEtiquetaEstados = "#ffa94d";
+    } else if (nivelUpper.includes("INFORMATIVO") || nivelUpper.includes("BOLETÍN")) {
+        colorCosta = "#22c55e";
+        badgeBg = "#22c55e";
+        badgeText = "#000000";
+        claseFondo = "tsunami-mini-verde";
+        colorEtiquetaEstados = "#4ade80";
+    }
+    cardBg.classList.remove('tsunami-mini-verde', 'tsunami-mini-amarillo', 'tsunami-mini-naranja', 'tsunami-mini-rojo');
+    cardBg.classList.add(claseFondo);
+    badgeEl.textContent = nivelUpper;
+    badgeEl.style.background = badgeBg;
+    badgeEl.style.color = badgeText;
+    if (lineaEstadosLabel) lineaEstadosLabel.style.color = colorEtiquetaEstados;
+    const fallbackEstados = typeof ESTADOS_COSTEROS_MEXICO !== 'undefined' ? ESTADOS_COSTEROS_MEXICO : [];
+    const listaEstados = Array.isArray(d.estados) && d.estados.length > 0
+        ? d.estados.map(e => e.toUpperCase())
+        : fallbackEstados;
+    infoEl.textContent = `Oleaje: ${d.altura || "Por evaluar"} • Arribo (ETA): ${d.eta || "En cálculo"}`;
+    estadosEl.textContent = listaEstados.join(" • ");
+    container.style.display = 'block';
+    if (timerAutoCierreTsunami) clearTimeout(timerAutoCierreTsunami);
+    timerAutoCierreTsunami = setTimeout(() => {
+        cerrarAlertaTsunami();
+    }, 600000);
+    try {
+        const costasGeoJSON = await obtenerCostasExactasMexico();
+        const featuresFiltrados = costasGeoJSON.features.filter(f => {
+            const nombreEstado = (f.properties.name || "")
+                .toUpperCase()
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "");
+            return listaEstados.some(est => {
+                const estNorm = est.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+                if (estNorm === "BAJA CALIFORNIA" && nombreEstado.includes("SUR")) return false;
+                return nombreEstado.includes(estNorm) || estNorm.includes(nombreEstado);
+            });
+        });
+        const geojsonFinal = { type: "FeatureCollection", features: featuresFiltrados };
+        if (typeof mapUltimo !== 'undefined' && mapUltimo && mapUltimo.isStyleLoaded()) {
+            if (!mapUltimo.getSource('tsunami-costa-source')) {
+                mapUltimo.addSource('tsunami-costa-source', { type: 'geojson', data: geojsonFinal });
+                mapUltimo.addLayer({
+                    id: 'tsunami-costa-glow',
+                    type: 'line',
+                    source: 'tsunami-costa-source',
+                    layout: { 'line-join': 'round', 'line-cap': 'round' },
+                    paint: {
+                        'line-color': colorCosta,
+                        'line-width': 10,
+                        'line-opacity': 0.5,
+                        'line-blur': 5
+                    }
+                });
+                mapUltimo.addLayer({
+                    id: 'tsunami-costa-core',
+                    type: 'line',
+                    source: 'tsunami-costa-source',
+                    layout: { 'line-join': 'round', 'line-cap': 'round' },
+                    paint: {
+                        'line-color': colorCosta,
+                        'line-width': 3,
+                        'line-opacity': 0.95
+                    }
+                });
+            } else {
+                mapUltimo.getSource('tsunami-costa-source').setData(geojsonFinal);
+                mapUltimo.setPaintProperty('tsunami-costa-glow', 'line-color', colorCosta);
+                mapUltimo.setPaintProperty('tsunami-costa-core', 'line-color', colorCosta);
+                mapUltimo.setLayoutProperty('tsunami-costa-glow', 'visibility', 'visible');
+                mapUltimo.setLayoutProperty('tsunami-costa-core', 'visibility', 'visible');
+            }
+        }
+    } catch (errGeo) {
+        console.warn("[TSUNAMI] Error dibujando línea costera:", errGeo);
+    }
+    const claveNotificacion = `${d.id || 'manual'}_${nivelUpper}`;
+    if (ultimoIdTsunamiSonado !== claveNotificacion) {
+        ultimoIdTsunamiSonado = claveNotificacion;
+        const textoVoz = `Atención. ${nivelUpper} emitida para las costas de ${listaEstados.join(', ')}.`;
+        iniciarCicloAudioYVozTsunami(textoVoz);
+    }
+}
+
+function cerrarAlertaTsunami() {
+    detenerAudioYVozTsunami();
+    if (timerAutoCierreTsunami) {
+        clearTimeout(timerAutoCierreTsunami);
+        timerAutoCierreTsunami = null;
+    }
+    const container = document.getElementById('tsunami-minibanner');
+    if (container) container.style.display = 'none';
+    if (typeof mapUltimo !== 'undefined' && mapUltimo) {
+        ['tsunami-costa-glow', 'tsunami-costa-core'].forEach(layerId => {
+            if (mapUltimo.getLayer(layerId)) {
+                mapUltimo.setLayoutProperty(layerId, 'visibility', 'none');
+            }
+        });
+    }
 }
 
 function desbloquearAudioGlobal() {
